@@ -11,7 +11,7 @@ class PasswordGenerator {
     const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
     const lower = 'abcdefghijkmnopqrstuvwxyz';
     const digits = '23456789';
-    const special = '!@#$%^&*()-_=+';
+    const special = r'!@#$%^&*()-_=+';
 
     final groups = <String>[
       if (uppercase) upper,

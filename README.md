@@ -29,3 +29,14 @@ Before real use, implement:
 - Independent security review and platform testing.
 
 The local heuristic analyser does not send passwords anywhere. Online AI must never receive plaintext passwords, usernames, vault keys, or decrypted vault data.
+
+## Web build
+`flutter create . --platforms=web` once, then:
+```bash
+flutter build web --release --base-href /vault_ai_mvp/
+```
+The built app is hosted on GitHub Pages from the `gh-pages` branch:
+https://ahmed01016.github.io/vault_ai_mvp/
+
+Note: the vault file storage uses `dart:io` via `path_provider`, which has no web
+implementation, so saving and loading accounts does not work in the browser build yet.
