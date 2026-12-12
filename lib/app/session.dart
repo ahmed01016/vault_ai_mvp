@@ -331,6 +331,7 @@ class Session extends ChangeNotifier {
         landing.fragment.contains('type=recovery');
     try {
       await cloud.init();
+      await cloud.waitForSession();
       cloud.authChanges.listen((state) {
         if (state.event == AuthChangeEvent.passwordRecovery) {
           recoveryMode = true;

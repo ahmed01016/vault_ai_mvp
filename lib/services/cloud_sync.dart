@@ -26,6 +26,23 @@ class CloudSync {
     _ready = true;
   }
 
+  /// Waits briefly for a persisted session to come back on boot. Without
+  /// this, a device that is still signed in can look signed out for a moment
+  /// and the app offers to create a new vault over the cloud copy.
+  Future<void> waitForSession([
+    Duration limit = const Duration(seconds: 8),
+  ]) async {
+    if (!_ready) return;
+    if (client.auth.currentSession != null) return;
+    try {
+      await client.auth.onAuthStateChange
+          .firstWhere((state) => state.session != null)
+          .timeout(limit);
+    } catch (_) {
+      // No restored session inside the window: treat the device as signed out.
+    }
+  }
+
   /// Returns true when the account was created and signed in, false when
   /// Supabase wants the email confirmed first.
   Future<bool> signUp(String email, String password) async {
