@@ -154,7 +154,7 @@ class _VaultScreenState extends State<VaultScreen> {
                             : null,
                       )
                     : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 130),
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 160),
                         itemCount: entries.length,
                         itemBuilder: (context, index) {
                           final entry = entries[index];

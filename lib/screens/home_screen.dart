@@ -10,22 +10,48 @@ import 'backup_screen.dart';
 import 'entry_form_screen.dart';
 import 'generator_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.session, required this.onSelectTab});
 
   final Session session;
   final ValueChanged<int> onSelectTab;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+
+  Session get session => widget.session;
+  ValueChanged<int> get onSelectTab => widget.onSelectTab;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = context.p;
     final health = session.health;
     final entries = [...session.entries]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final visible = _query.isEmpty
+        ? entries
+        : entries
+            .where((e) =>
+                e.title.toLowerCase().contains(_query) ||
+                e.username.toLowerCase().contains(_query) ||
+                e.website.toLowerCase().contains(_query))
+            .toList();
 
     final score = health.score;
+    final allClean = entries.isNotEmpty && health.weakCount == 0 && health.reusedCount == 0;
     final statusText = entries.isEmpty
         ? context.t('emptyLevel')
-        : score >= 80
+        : allClean && score >= 80
             ? context.t('excellent')
             : score >= 55
                 ? context.t('goodLevel')
@@ -41,7 +67,7 @@ class HomeScreen extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 120),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 150),
         children: [
           Row(
             children: [
@@ -67,6 +93,13 @@ class HomeScreen extends StatelessWidget {
                 icon: Icon(Icons.lock_outline_rounded, color: p.textDim, size: 22),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          GradientButton(
+            label: context.t('addAccount'),
+            icon: Icons.add_rounded,
+            height: 52,
+            onPressed: () => _openForm(context),
           ),
           const SizedBox(height: 14),
           GlassCard(
@@ -153,6 +186,24 @@ class HomeScreen extends StatelessWidget {
                     valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                   ),
                 ),
+                const SizedBox(height: 14),
+                Divider(height: 1, color: p.stroke),
+                const SizedBox(height: 10),
+                _ScoreLine(
+                  label: context.t('checkStrength'),
+                  value: entries.isEmpty ? '—' : '${health.strongCount}/${entries.length}',
+                  ok: entries.isNotEmpty && health.weakCount == 0,
+                ),
+                _ScoreLine(
+                  label: context.t('checkReused'),
+                  value: entries.isEmpty ? '—' : '${health.reusedCount}',
+                  ok: entries.isNotEmpty && health.reusedCount == 0,
+                ),
+                _ScoreLine(
+                  label: context.t('checkOld'),
+                  value: entries.isEmpty ? '—' : '${entries.where((e) => DateTime.now().difference(e.updatedAt).inDays > 180).length}',
+                  ok: entries.isNotEmpty && entries.every((e) => DateTime.now().difference(e.updatedAt).inDays <= 180),
+                ),
               ],
             ),
           ),
@@ -237,6 +288,16 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 22),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _search,
+            onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+            decoration: InputDecoration(
+              hintText: context.t('searchAccounts'),
+              prefixIcon: Icon(Icons.search_rounded, size: 20, color: p.textDim),
+            ),
+          ),
+          const SizedBox(height: 14),
           SectionHeader(
             title: context.t('recent'),
             actionLabel: entries.isEmpty ? null : context.t('viewAll'),
@@ -270,7 +331,7 @@ class HomeScreen extends StatelessWidget {
               ),
             )
           else
-            ...entries.take(3).map((entry) {
+            ...visible.take(3).map((entry) {
               final healthForEntry = health.byId[entry.id];
               return EntryTile(
                 entry: entry,
@@ -384,6 +445,43 @@ class _QuickTile extends StatelessWidget {
           Text(
             label,
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.text, height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoreLine extends StatelessWidget {
+  const _ScoreLine({required this.label, required this.value, required this.ok});
+
+  final String label;
+  final String value;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(
+            ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+            size: 16,
+            color: ok ? p.success : p.warn,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(label, style: TextStyle(fontSize: 12.5, color: p.text.withValues(alpha: 0.9))),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: ok ? p.text : p.warn,
+            ),
           ),
         ],
       ),

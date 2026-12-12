@@ -63,8 +63,10 @@ class _BottomBar extends StatelessWidget {
       (Icons.settings_rounded, 'tabSettings'),
     ];
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+    return SafeArea(
+      top: false,
+      child: Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       decoration: BoxDecoration(
         color: p.isDark ? const Color(0xFF0D1424).withValues(alpha: 0.96) : Colors.white,
@@ -110,6 +112,7 @@ class _BottomBar extends StatelessWidget {
           );
         }),
       ),
+    ),
     );
   }
 }

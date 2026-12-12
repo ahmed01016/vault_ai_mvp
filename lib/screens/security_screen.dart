@@ -37,7 +37,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 120),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 150),
         children: [
           Row(
             children: [
