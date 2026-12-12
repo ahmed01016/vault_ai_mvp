@@ -71,6 +71,7 @@ class CloudSync {
         .from('vault_blobs')
         .select('ciphertext, updated_at')
         .eq('user_id', id)
+        .order('updated_at', ascending: false)
         .limit(1);
     if (rows.isEmpty) return null;
     final row = rows.first;
@@ -84,11 +85,23 @@ class CloudSync {
     await init();
     final id = user?.id;
     if (id == null) throw StateError('not-signed-in');
-    await client.from('vault_blobs').upsert({
-      'user_id': id,
+    // One row per account. Upserting without a conflict target would insert a
+    // fresh row each time and leave the old ciphertext as the newest-looking
+    // one, so update the existing row when there is one.
+    final existing = await client
+        .from('vault_blobs')
+        .select('user_id')
+        .eq('user_id', id)
+        .limit(1);
+    final row = {
       'ciphertext': ciphertext,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    };
+    if (existing.isEmpty) {
+      await client.from('vault_blobs').insert({'user_id': id, ...row});
+    } else {
+      await client.from('vault_blobs').update(row).eq('user_id', id);
+    }
   }
 
   Future<void> sendContactMessage({

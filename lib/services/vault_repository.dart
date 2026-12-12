@@ -40,6 +40,20 @@ class VaultRepository {
     return VaultEnvelope.decode(raw);
   }
 
+  /// Stores a ciphertext envelope pulled from the cloud as this device's
+  /// vault, so a fresh device can be unlocked with the master password
+  /// instead of offering to create a new vault on top of the cloud copy.
+  Future<bool> adoptRemoteEnvelope(String ciphertext) async {
+    final trimmed = ciphertext.trim();
+    try {
+      VaultEnvelope.decode(trimmed);
+    } catch (_) {
+      return false;
+    }
+    await _store.write(kEnvelopeKey, trimmed);
+    return true;
+  }
+
   /// Opens an existing vault. Throws [WrongPasswordException] on a bad password.
   Future<UnlockedVault> unlock(String password) async {
     final envelope = await readEnvelope();

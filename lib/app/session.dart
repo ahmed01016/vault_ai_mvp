@@ -344,6 +344,23 @@ class Session extends ChangeNotifier {
         // Do not claim a sync on boot: the local vault is pushed right after,
         // and the state only becomes "synced" when that push lands.
         syncState = SyncState.pending;
+        if (presence == VaultPresence.none) {
+          // A new device with a signed-in account: adopt the cloud copy so the
+          // user unlocks it with the master password instead of creating a new
+          // vault that would replace it.
+          try {
+            final remote = await cloud.pull().timeout(netLimit);
+            if (remote != null &&
+                await _repo.adoptRemoteEnvelope(remote.ciphertext)) {
+              presence = VaultPresence.current;
+              status = VaultStatus.locked;
+              lastSyncedAt = remote.updatedAt;
+              remoteAvailable = false;
+            }
+          } catch (_) {
+            // Stay on the local state; the account card reports the failure.
+          }
+        }
         unawaited(syncNow());
       } else {
         syncState = SyncState.signedOut;
