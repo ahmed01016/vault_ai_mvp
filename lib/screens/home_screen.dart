@@ -1,170 +1,393 @@
 import 'package:flutter/material.dart';
 
+import '../app/l10n.dart';
+import '../app/session.dart';
+import '../app/theme.dart';
 import '../models/password_entry.dart';
-import '../services/ai_security_service.dart';
-import '../services/password_generator.dart';
-import '../services/vault_service.dart';
+import '../widgets/entry_tile.dart';
+import '../widgets/ui.dart';
+import 'backup_screen.dart';
+import 'entry_form_screen.dart';
+import 'generator_screen.dart';
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key, required this.session, required this.onSelectTab});
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  final _vault = VaultService();
-  bool _loading = true;
-  String _generated = '';
-  String _analysis = '';
-  String _vaultError = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _initialize();
-  }
-
-  Future<void> _initialize() async {
-    try {
-      await _vault.load();
-    } catch (_) {
-      _vaultError = 'Could not unlock/read the local vault.';
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _addDemoEntry() async {
-    const title = 'Example account';
-    try {
-      await _vault.add(
-        title: title,
-        username: 'example@example.com',
-        password: PasswordGenerator.generate(),
-        website: 'https://example.com',
-      );
-      if (mounted) {
-        setState(() {
-          _vaultError = '';
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _vaultError = 'Could not save the entry.';
-        });
-      }
-    }
-  }
-
-  void _generate() {
-    final value = PasswordGenerator.generate();
-    final result = AISecurityService.analyze(value);
-    setState(() {
-      _generated = value;
-      _analysis = '${result['rating']} — ${result['score']}/100';
-    });
-  }
-
-  Future<void> _delete(PasswordEntry entry) async {
-    await _vault.delete(entry.id);
-    if (mounted) setState(() {});
-  }
+  final Session session;
+  final ValueChanged<int> onSelectTab;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('VAULT AI'),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: Icon(Icons.shield_outlined),
+    final p = context.p;
+    final health = session.health;
+    final entries = [...session.entries]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+    final score = health.score;
+    final statusText = entries.isEmpty
+        ? context.t('emptyLevel')
+        : score >= 80
+            ? context.t('excellent')
+            : score >= 55
+                ? context.t('goodLevel')
+                : context.t('weakLevel');
+    final statusColor = entries.isEmpty
+        ? p.textDim
+        : score >= 80
+            ? p.success
+            : score >= 55
+                ? p.warn
+                : p.danger;
+
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 120),
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: p.accentGradient,
+                  boxShadow: p.glow(alpha: 0.3, blur: 18, y: 6),
+                ),
+                child: const Icon(Icons.shield_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Vault AI',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: p.text),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: context.t('lockNow'),
+                onPressed: () => session.lock(),
+                icon: Icon(Icons.lock_outline_rounded, color: p.textDim, size: 22),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          GlassCard(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: p.isDark
+                  ? [p.primary.withValues(alpha: 0.34), p.secondary.withValues(alpha: 0.16)]
+                  : [p.primary.withValues(alpha: 0.14), p.secondary.withValues(alpha: 0.08)],
+            ),
+            borderColor: p.primary.withValues(alpha: 0.28),
+            glow: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.t('securityLevel'),
+                            style: TextStyle(fontSize: 13, color: p.text.withValues(alpha: 0.85)),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                '$score',
+                                style: TextStyle(
+                                  fontSize: 40,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.text,
+                                  height: 1,
+                                ),
+                              ),
+                              Text(
+                                ' /100',
+                                style: TextStyle(fontSize: 15, color: p.textDim),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            statusText,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: statusColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: statusColor.withValues(alpha: 0.16),
+                        border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+                      ),
+                      child: Icon(
+                        entries.isEmpty
+                            ? Icons.shield_outlined
+                            : (score >= 55 ? Icons.verified_user_rounded : Icons.gpp_maybe_rounded),
+                        color: statusColor,
+                        size: 26,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: score / 100,
+                    minHeight: 5,
+                    backgroundColor: p.isDark ? Colors.white.withValues(alpha: 0.12) : Colors.white,
+                    valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.key_rounded,
+                  value: '${entries.length}',
+                  label: context.t('accounts'),
+                  color: p.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.warning_amber_rounded,
+                  value: '${health.weakCount}',
+                  label: context.t('weakPasswords'),
+                  color: p.warn,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.schedule_rounded,
+                  value: session.daysSinceCheck < 0 ? '—' : '${session.daysSinceCheck}',
+                  label: session.daysSinceCheck == 0 ? context.t('today') : context.t('day'),
+                  color: p.secondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          SectionHeader(title: context.t('quickTools')),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.auto_fix_high_rounded,
+                  label: context.t('generator'),
+                  colors: const [Color(0xFF8B5CF6), Color(0xFF6366F1)],
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => GeneratorScreen(session: session)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.shield_moon_rounded,
+                  label: context.t('securityAnalysis'),
+                  colors: const [Color(0xFF0FA97E), Color(0xFF2FD08A)],
+                  onTap: () => onSelectTab(2),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.cloud_upload_rounded,
+                  label: context.t('backup'),
+                  colors: const [Color(0xFFF08C2E), Color(0xFFF5A524)],
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => BackupScreen(session: session)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.settings_rounded,
+                  label: context.t('settings'),
+                  colors: const [Color(0xFF3E7BFA), Color(0xFF2F6BFF)],
+                  onTap: () => onSelectTab(3),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          SectionHeader(
+            title: context.t('recent'),
+            actionLabel: entries.isEmpty ? null : context.t('viewAll'),
+            onAction: () => onSelectTab(1),
+          ),
+          if (entries.isEmpty)
+            GlassCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+              child: Column(
+                children: [
+                  Icon(Icons.lock_open_rounded, color: p.textDim, size: 26),
+                  const SizedBox(height: 10),
+                  Text(
+                    context.t('emptyVault'),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.text),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.t('emptyVaultSub'),
+                    style: TextStyle(fontSize: 12, color: p.textDim),
+                  ),
+                  const SizedBox(height: 14),
+                  GradientButton(
+                    label: context.t('addAccount'),
+                    icon: Icons.add_rounded,
+                    expand: false,
+                    height: 44,
+                    onPressed: () => _openForm(context),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...entries.take(3).map((entry) {
+              final healthForEntry = health.byId[entry.id];
+              return EntryTile(
+                entry: entry,
+                weak: healthForEntry?.weak ?? false,
+                reused: health.reusedIds.contains(entry.id),
+                onOpen: () => _openForm(context, entry: entry),
+                onDelete: () => _delete(context, entry),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openForm(BuildContext context, {PasswordEntry? entry}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EntryFormScreen(session: session, entry: entry),
+      ),
+    );
+  }
+
+  Future<void> _delete(BuildContext context, PasswordEntry entry) async {
+    final confirmed = await confirmDelete(context);
+    if (!confirmed) return;
+    await session.deleteEntry(entry.id);
+    if (context.mounted) showSnack(context, context.t('deleted'));
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      radius: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: p.text, height: 1),
+          ),
+          const SizedBox(height: 4),
+          Text(label, style: TextStyle(fontSize: 11, color: p.textDim)),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    required this.icon,
+    required this.label,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      onTap: onTap,
+      radius: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: colors),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(color: colors.first.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 6)),
+              ],
+            ),
+            child: Icon(icon, size: 19, color: Colors.white),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.text, height: 1.4),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addDemoEntry,
-        icon: const Icon(Icons.add),
-        label: const Text('Add demo entry'),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                const Text(
-                  'Your digital security',
-                  style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 6),
-                const Text('Offline-first password vault'),
-                const SizedBox(height: 20),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.lock, size: 38),
-                        const SizedBox(width: 16),
-                        const Expanded(child: Text('Encrypted local accounts')),
-                        Text(
-                          '${_vault.entries.length}',
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: _generate,
-                  icon: const Icon(Icons.auto_awesome),
-                  label: const Text('Generate secure password'),
-                ),
-                if (_generated.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: SelectableText(_generated),
-                    ),
-                  ),
-                  Text(_analysis),
-                ],
-                const SizedBox(height: 24),
-                const Text(
-                  'Saved accounts',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-                if (_vault.entries.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('No saved accounts yet.'),
-                  ),
-                ..._vault.entries.map((entry) => Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.key),
-                        title: Text(entry.title),
-                        subtitle: Text(entry.username),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _delete(entry),
-                        ),
-                      ),
-                    )),
-                if (_vaultError.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Text(_vaultError,
-                        style: const TextStyle(color: Colors.orangeAccent)),
-                  ),
-              ],
-            ),
     );
   }
 }

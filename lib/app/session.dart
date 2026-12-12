@@ -1,0 +1,281 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../models/password_entry.dart';
+import '../services/app_settings.dart';
+import '../services/backup_service.dart';
+import '../services/kv_store.dart';
+import '../services/kv_store_factory.dart';
+import '../services/security_analyzer.dart';
+import '../services/vault_repository.dart';
+import 'l10n.dart';
+
+enum VaultStatus { booting, needsSetup, locked, unlocked }
+
+enum LockReason { none, auto, manual }
+
+enum RestoreMode { replace, merge }
+
+class Session extends ChangeNotifier {
+  Session({KeyValueStore? store})
+      : _store = store ?? createKeyValueStore(),
+        _backupSink = createBackupSink() {
+    _repo = VaultRepository(_store);
+  }
+
+  final KeyValueStore _store;
+  final BackupSink _backupSink;
+  late final VaultRepository _repo;
+
+  static const Duration idleLimit = Duration(minutes: 2);
+
+  AppSettings settings = AppSettings();
+  VaultStatus status = VaultStatus.booting;
+  VaultPresence presence = VaultPresence.none;
+  UnlockedVault? _vault;
+  LockReason lastLockReason = LockReason.none;
+  String? lastError;
+  bool busy = false;
+  bool migrating = false;
+
+  Timer? _idleTimer;
+  DateTime? _unlockedAt;
+
+  List<PasswordEntry> get entries => _vault?.entries ?? const [];
+  bool get isUnlocked => status == VaultStatus.unlocked;
+  VaultHealth get health => VaultHealth.of(entries);
+  int get iterations => _vault?.envelope.iterations ?? VaultEnvelopeDefaults.iterations;
+
+  Future<void> boot() async {
+    settings = await AppSettings.load(_store);
+    L10n.current.value = settings.lang;
+    try {
+      presence = await _repo.presence();
+    } catch (_) {
+      presence = VaultPresence.none;
+    }
+    migrating = presence == VaultPresence.legacy;
+    status = presence == VaultPresence.none ? VaultStatus.needsSetup : VaultStatus.locked;
+    notifyListeners();
+  }
+
+  Future<bool> createMaster(String password) async {
+    busy = true;
+    lastError = null;
+    notifyListeners();
+    try {
+      _vault = await _repo.createVault(password);
+      status = VaultStatus.unlocked;
+      presence = VaultPresence.current;
+      migrating = false;
+      lastLockReason = LockReason.none;
+      _unlockedAt = DateTime.now();
+      _startIdleTimer();
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = error is FormatException ? error.message : 'create';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> unlock(String password) async {
+    busy = true;
+    lastError = null;
+    notifyListeners();
+    try {
+      _vault = await _repo.unlock(password);
+      status = VaultStatus.unlocked;
+      lastLockReason = LockReason.none;
+      _unlockedAt = DateTime.now();
+      _startIdleTimer();
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = error is FormatException ? 'format' : 'password';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void lock({LockReason reason = LockReason.manual}) {
+    if (status != VaultStatus.unlocked) return;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    _vault = null;
+    status = VaultStatus.locked;
+    lastLockReason = reason;
+    notifyListeners();
+  }
+
+  /// Called on every pointer/key event while unlocked.
+  void touch() {
+    if (status != VaultStatus.unlocked) return;
+    _startIdleTimer();
+  }
+
+  void _startIdleTimer() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(idleLimit, () => lock(reason: LockReason.auto));
+  }
+
+  Duration get idleRemaining {
+    // Only used for the settings copy; the timer itself does the locking.
+    return idleLimit;
+  }
+
+  Future<void> addEntry(PasswordEntry entry) async {
+    final vault = _vault;
+    if (vault == null) return;
+    vault.entries.add(entry);
+    await _repo.persist(vault);
+    notifyListeners();
+  }
+
+  Future<void> updateEntry(PasswordEntry entry) async {
+    final vault = _vault;
+    if (vault == null) return;
+    final index = vault.entries.indexWhere((e) => e.id == entry.id);
+    if (index == -1) {
+      vault.entries.add(entry);
+    } else {
+      vault.entries[index] = entry;
+    }
+    await _repo.persist(vault);
+    notifyListeners();
+  }
+
+  Future<void> deleteEntry(String id) async {
+    final vault = _vault;
+    if (vault == null) return;
+    vault.entries.removeWhere((e) => e.id == id);
+    await _repo.persist(vault);
+    notifyListeners();
+  }
+
+  PasswordEntry buildEntry({
+    required String title,
+    required String username,
+    required String password,
+    required String website,
+    required String notes,
+    required EntryCategory category,
+  }) => _repo.newEntry(
+    title: title,
+    username: username,
+    password: password,
+    website: website,
+    notes: notes,
+    category: category,
+  );
+
+  Future<bool> changeMaster(String current, String next) async {
+    final vault = _vault;
+    if (vault == null) return false;
+    busy = true;
+    lastError = null;
+    notifyListeners();
+    try {
+      // Prove the current password really opens the vault before re-encrypting.
+      await _repo.unlock(current);
+      _vault = await _repo.changePassword(vault, next);
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = 'password';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<String> exportBackup() async {
+    final vault = _vault;
+    if (vault == null) throw StateError('Vault is locked');
+    final stamp = DateTime.now()
+        .toUtc()
+        .toIso8601String()
+        .replaceAll(':', '')
+        .replaceAll('-', '')
+        .split('.')
+        .first;
+    final fileName = 'vault-ai-backup-$stamp.json';
+    return _backupSink.save(fileName, _repo.exportPayload(vault));
+  }
+
+  Future<bool> restoreBackup(String raw, String password, RestoreMode mode) async {
+    final vault = _vault;
+    if (vault == null) return false;
+    busy = true;
+    lastError = null;
+    notifyListeners();
+    try {
+      final backup = await _repo.openBackup(raw, password);
+      if (mode == RestoreMode.replace) {
+        vault.entries
+          ..clear()
+          ..addAll(backup.entries);
+      } else {
+        final existing = {for (final e in vault.entries) e.id};
+        for (final entry in backup.entries) {
+          if (existing.contains(entry.id)) continue;
+          vault.entries.add(entry);
+        }
+      }
+      await _repo.persist(vault);
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      busy = false;
+      lastError = 'backup';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> setLang(String lang) async {
+    settings.lang = lang;
+    L10n.current.value = lang;
+    await settings.save(_store);
+    notifyListeners();
+  }
+
+  Future<void> setTheme(ThemeMode mode) async {
+    settings.themeMode = mode;
+    await settings.save(_store);
+    notifyListeners();
+  }
+
+  Future<void> markChecked() async {
+    settings.lastCheck = DateTime.now();
+    await settings.save(_store);
+    notifyListeners();
+  }
+
+  int get daysSinceCheck {
+    final last = settings.lastCheck;
+    if (last == null) return -1;
+    return DateTime.now().difference(last).inDays;
+  }
+
+  DateTime? get unlockedAt => _unlockedAt;
+
+  @override
+  void dispose() {
+    _idleTimer?.cancel();
+    super.dispose();
+  }
+}
+
+/// Iteration count shown in the UI before a vault exists.
+class VaultEnvelopeDefaults {
+  static const int iterations = 300000;
+}
