@@ -4,6 +4,7 @@ import '../app/l10n.dart';
 import '../app/session.dart';
 import '../app/theme.dart';
 import '../widgets/ui.dart';
+import 'auth_screen.dart';
 
 class UnlockScreen extends StatefulWidget {
   const UnlockScreen({super.key, required this.session});
@@ -190,7 +191,47 @@ class _UnlockScreenState extends State<UnlockScreen> {
                       busy: session.busy,
                       onPressed: session.busy ? null : _unlock,
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(child: Divider(color: p.stroke)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            context.t('cloudAccount'),
+                            style: TextStyle(fontSize: 12, color: p.textDim),
+                          ),
+                        ),
+                        Expanded(child: Divider(color: p.stroke)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SoftButton(
+                            label: context.t('authSignUp'),
+                            height: 44,
+                            onPressed: () => showCloudAuthSheet(context, session, restore: true),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SoftButton(
+                            label: context.t('authSignIn'),
+                            height: 44,
+                            onPressed: () => showCloudAuthSheet(context, session),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      context.t('masterStaysLocal'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, height: 1.5, color: p.textDim),
+                    ),
+                    const SizedBox(height: 4),
                     Center(
                       child: TextButton(
                         onPressed: _showForgot,

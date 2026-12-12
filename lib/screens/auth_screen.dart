@@ -162,3 +162,234 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 }
+
+/// Bottom sheet with the cloud-account form. Used from the lock screen and the
+/// first-run screen so signing in never hides behind the master password.
+Future<void> showCloudAuthSheet(
+  BuildContext context,
+  Session session, {
+  bool restore = false,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _CloudAuthSheet(session: session, restore: restore),
+  );
+}
+
+class _CloudAuthSheet extends StatefulWidget {
+  const _CloudAuthSheet({required this.session, required this.restore});
+
+  final Session session;
+  final bool restore;
+
+  @override
+  State<_CloudAuthSheet> createState() => _CloudAuthSheetState();
+}
+
+class _CloudAuthSheetState extends State<_CloudAuthSheet> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _master = TextEditingController();
+  String? _note;
+  bool _askMaster = false;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _master.dispose();
+    super.dispose();
+  }
+
+  bool _valid() {
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
+      setState(() => _note = context.t('authMissing'));
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _run(Future<bool> Function() action) async {
+    if (!_valid()) return;
+    setState(() {
+      _note = null;
+      _busy = true;
+    });
+    final ok = await action();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final session = widget.session;
+    if (!ok) {
+      setState(() => _note = session.authError ?? context.t('authFailed'));
+      return;
+    }
+    if (session.authAwaitingConfirmation) {
+      setState(() => _note = context.t('authConfirm'));
+      return;
+    }
+    if (!session.cloudSignedIn) {
+      setState(() => _note = context.t('authFailed'));
+      return;
+    }
+    if (widget.restore) {
+      setState(() {
+        _askMaster = true;
+        _note = null;
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _doRestore() async {
+    if (_master.text.isEmpty) {
+      setState(() => _note = context.t('authMissing'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
+    final ok = await widget.session.restoreFromCloud(_master.text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) {
+      setState(() => _note = context.t('wrongPassword'));
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    final inset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: inset),
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: p.stroke),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: p.stroke,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(Icons.cloud_rounded, size: 20, color: p.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.t('authTitle'),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: p.text),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, size: 20, color: p.textDim),
+                  ),
+                ],
+              ),
+              Text(
+                context.t('authIntro'),
+                style: TextStyle(fontSize: 11.5, height: 1.55, color: p.textDim),
+              ),
+              const SizedBox(height: 16),
+              if (!_askMaster) ...[
+                Text(context.t('authEmail'), style: TextStyle(fontSize: 12, color: p.textDim)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(hintText: 'name@mail.com'),
+                ),
+                const SizedBox(height: 12),
+                Text(context.t('authPassword'), style: TextStyle(fontSize: 12, color: p.textDim)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(hintText: '••••••••'),
+                ),
+              ] else ...[
+                Text(
+                  context.t('restoreAskMaster'),
+                  style: TextStyle(fontSize: 12, height: 1.5, color: p.text),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _master,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: InputDecoration(hintText: context.t('masterPassword')),
+                ),
+              ],
+              if (_note != null) ...[
+                const SizedBox(height: 12),
+                Text(_note!, style: TextStyle(fontSize: 11.5, height: 1.5, color: p.warn)),
+              ],
+              const SizedBox(height: 16),
+              if (!_askMaster) ...[
+                GradientButton(
+                  label: context.t('authSignIn'),
+                  busy: _busy,
+                  onPressed: _busy ? null : () => _run(() => widget.session.cloudSignIn(_email.text, _password.text)),
+                ),
+                const SizedBox(height: 10),
+                SoftButton(
+                  label: context.t('authSignUp'),
+                  height: 46,
+                  onPressed: _busy ? null : () => _run(() => widget.session.cloudSignUp(_email.text, _password.text)),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (_email.text.trim().isEmpty) {
+                            setState(() => _note = context.t('authMissing'));
+                            return;
+                          }
+                          final ok = await widget.session.cloudResetPassword(_email.text);
+                          if (!mounted) return;
+                          setState(() => _note = ok ? context.t('authResetSent') : context.t('authFailed'));
+                        },
+                  child: Text(
+                    context.t('authReset'),
+                    style: TextStyle(fontSize: 12.5, color: p.textDim),
+                  ),
+                ),
+              ] else
+                GradientButton(
+                  label: context.t('cloudRestore'),
+                  icon: Icons.cloud_download_rounded,
+                  busy: _busy,
+                  onPressed: _busy ? null : _doRestore,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
