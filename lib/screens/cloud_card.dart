@@ -13,6 +13,9 @@ class CloudCard extends StatelessWidget {
   final Session session;
 
   String _stateLabel(BuildContext context) {
+    if (session.remoteAvailable && session.syncState != SyncState.failed) {
+      return context.t('syncStateCloudCopy');
+    }
     switch (session.syncState) {
       case SyncState.signedOut:
         return context.t('cloudNotConnected');
@@ -138,7 +141,18 @@ class CloudCard extends StatelessWidget {
               label: context.t('syncNow'),
               height: 44,
               icon: Icons.sync_rounded,
-              onPressed: session.syncState == SyncState.syncing ? null : session.syncNow,
+              onPressed: session.syncState == SyncState.syncing
+                  ? null
+                  : () async {
+                      await session.syncNow();
+                      if (!context.mounted) return;
+                      showSnack(
+                        context,
+                        context.t(session.syncState == SyncState.failed
+                            ? 'syncFailedSnack'
+                            : 'syncDoneSnack'),
+                      );
+                    },
             ),
             const SizedBox(height: 8),
             SoftButton(

@@ -5,6 +5,7 @@ import 'app/l10n.dart';
 import 'app/session.dart';
 import 'app/theme.dart';
 import 'screens/create_master_screen.dart';
+import 'screens/recovery_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/unlock_screen.dart';
@@ -117,7 +118,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     Widget screen;
-    if (!_splashDone || session.status == VaultStatus.booting) {
+    if (session.recoveryMode) {
+      screen = RecoveryScreen(key: const ValueKey('recovery'), session: session);
+    } else if (!_splashDone || session.status == VaultStatus.booting) {
       screen = const SplashScreen(key: ValueKey('splash'));
     } else {
       switch (session.status) {

@@ -270,12 +270,20 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: inset),
       child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.9,
+        ),
         decoration: BoxDecoration(
           color: p.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           border: Border.all(color: p.stroke),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          22 + MediaQuery.of(context).padding.bottom,
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

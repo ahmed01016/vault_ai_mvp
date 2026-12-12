@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
 
 import '../models/password_entry.dart';
 import '../services/app_settings.dart';
@@ -48,6 +49,7 @@ class Session extends ChangeNotifier {
   SyncState syncState = SyncState.signedOut;
   DateTime? lastSyncedAt;
   String? syncError;
+  bool remoteAvailable = false;
   String? authError;
   bool authAwaitingConfirmation = false;
   Timer? _pushTimer;
@@ -318,7 +320,20 @@ class Session extends ChangeNotifier {
   Future<void> _bootCloud() async {
     try {
       await cloud.init();
-      syncState = cloud.signedIn ? SyncState.synced : SyncState.signedOut;
+      cloud.authChanges.listen((state) {
+        if (state.event == AuthChangeEvent.passwordRecovery) {
+          recoveryMode = true;
+          notifyListeners();
+        }
+      });
+      if (cloud.signedIn) {
+        // Do not claim a sync on boot: the local vault is pushed right after,
+        // and the state only becomes "synced" when that push lands.
+        syncState = SyncState.pending;
+        unawaited(syncNow());
+      } else {
+        syncState = SyncState.signedOut;
+      }
     } catch (_) {
       syncState = SyncState.signedOut;
     }
@@ -326,6 +341,29 @@ class Session extends ChangeNotifier {
   }
 
   bool get cloudSignedIn => cloud.signedIn;
+
+  /// True when the app was opened from an account-recovery email link.
+  bool recoveryMode = false;
+
+  Future<bool> completeRecovery(String password) async {
+    busy = true;
+    authError = null;
+    notifyListeners();
+    try {
+      await cloud.updatePassword(password);
+      recoveryMode = false;
+      busy = false;
+      syncState = SyncState.pending;
+      notifyListeners();
+      unawaited(syncNow());
+      return true;
+    } catch (error) {
+      busy = false;
+      authError = error.toString();
+      notifyListeners();
+      return false;
+    }
+  }
   String? get cloudEmail => cloud.email;
 
   void _touchSync() {
@@ -344,9 +382,33 @@ class Session extends ChangeNotifier {
     notifyListeners();
     try {
       await cloud.signIn(email.trim(), password);
-      lastSyncedAt = DateTime.now();
-      syncState = SyncState.synced;
       busy = false;
+      // Never claim a sync that has not happened. Look at what the cloud
+      // holds first: if a copy is already there, leave it alone and say so;
+      // only push when the account has nothing stored yet.
+      remoteAvailable = false;
+      syncError = null;
+      try {
+        final remote = await cloud.pull();
+        if (remote != null) {
+          lastSyncedAt = remote.updatedAt;
+          remoteAvailable = true;
+          syncState = SyncState.pending;
+        } else {
+          final vault = _vault;
+          if (vault != null) {
+            await cloud.push(_repo.exportPayload(vault));
+            lastSyncedAt = DateTime.now();
+            syncState = SyncState.synced;
+          } else {
+            lastSyncedAt = null;
+            syncState = SyncState.pending;
+          }
+        }
+      } catch (error) {
+        syncState = SyncState.pending;
+        syncError = error.toString();
+      }
       notifyListeners();
       return true;
     } catch (error) {
@@ -418,6 +480,7 @@ class Session extends ChangeNotifier {
     try {
       await cloud.push(_repo.exportPayload(vault));
       lastSyncedAt = DateTime.now();
+      remoteAvailable = false;
       syncState = SyncState.synced;
       syncError = null;
     } catch (error) {
@@ -451,6 +514,7 @@ class Session extends ChangeNotifier {
       _startIdleTimer();
       await records.addEvent('restore');
       lastSyncedAt = blob.updatedAt;
+      remoteAvailable = false;
       syncState = SyncState.synced;
       busy = false;
       notifyListeners();

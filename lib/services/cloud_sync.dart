@@ -46,7 +46,21 @@ class CloudSync {
 
   Future<void> resetPassword(String email) async {
     await init();
-    await client.auth.resetPasswordForEmail(email);
+    await client.auth.resetPasswordForEmail(
+      email,
+      redirectTo: 'https://ahmed01016.github.io/vault_ai_mvp/',
+    );
+  }
+
+  /// Sets a new password for the signed-in cloud account (used by the
+  /// recovery link flow). The vault master password is not involved.
+  Future<void> updatePassword(String password) async {
+    await init();
+    await client.auth.updateUser(UserAttributes(password: password));
+  }
+
+  Stream<AuthState> get authChanges {
+    return client.auth.onAuthStateChange;
   }
 
   Future<RemoteBlob?> pull() async {
