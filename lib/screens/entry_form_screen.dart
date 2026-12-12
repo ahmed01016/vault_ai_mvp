@@ -174,7 +174,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      context.t('website'),
+                      context.t('iconFromSite'),
                       style: TextStyle(fontSize: 11, color: p.textDim),
                     ),
                   ],

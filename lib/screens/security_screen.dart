@@ -19,14 +19,6 @@ class SecurityScreen extends StatefulWidget {
 
 class _SecurityScreenState extends State<SecurityScreen> {
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.session.markChecked();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final p = context.p;
     final session = widget.session;

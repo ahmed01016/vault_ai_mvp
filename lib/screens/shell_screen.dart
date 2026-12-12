@@ -23,6 +23,7 @@ class _ShellScreenState extends State<ShellScreen> {
   void _select(int index) {
     if (_index == index) return;
     setState(() => _index = index);
+    if (index == 2) widget.session.markChecked();
   }
 
   @override

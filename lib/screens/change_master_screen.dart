@@ -90,7 +90,7 @@ class _ChangeMasterScreenState extends State<ChangeMasterScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            context.t('changed'),
+                            context.t('reencryptNote'),
                             style: TextStyle(fontSize: 12, height: 1.5, color: p.textDim),
                           ),
                         ),
