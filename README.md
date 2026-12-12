@@ -38,5 +38,6 @@ flutter build web --release --base-href /vault_ai_mvp/
 The built app is hosted on GitHub Pages from the `gh-pages` branch:
 https://ahmed01016.github.io/vault_ai_mvp/
 
-Note: the vault file storage uses `dart:io` via `path_provider`, which has no web
-implementation, so saving and loading accounts does not work in the browser build yet.
+The vault payload is the same AES-256-GCM envelope on every platform; only the
+storage backend differs (a file via `path_provider` on mobile, `localStorage` on
+web, selected by a conditional import in `lib/services/vault_storage_factory.dart`).

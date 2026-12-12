@@ -1,26 +1,21 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/password_entry.dart';
 import 'encryption_service.dart';
+import 'vault_storage.dart';
+import 'vault_storage_factory.dart';
 
 class VaultService {
   final _encryption = EncryptionService();
   final _uuid = const Uuid();
+  final VaultStorage _storage = createVaultStorage();
   final List<PasswordEntry> entries = [];
 
-  Future<File> get _vaultFile async {
-    final directory = await getApplicationSupportDirectory();
-    return File('${directory.path}/vault_ai.dat');
-  }
-
   Future<void> load() async {
-    final file = await _vaultFile;
-    if (!await file.exists()) return;
-    final encrypted = await file.readAsString();
+    final encrypted = await _storage.read();
+    if (encrypted == null || encrypted.isEmpty) return;
     final clear = await _encryption.decrypt(encrypted);
     final decoded = jsonDecode(clear) as List<dynamic>;
     entries
@@ -32,10 +27,7 @@ class VaultService {
   Future<void> save() async {
     final payload = jsonEncode(entries.map((e) => e.toJson()).toList());
     final encrypted = await _encryption.encrypt(payload);
-    final file = await _vaultFile;
-    final temp = File('${file.path}.tmp');
-    await temp.writeAsString(encrypted, flush: true);
-    await temp.rename(file.path);
+    await _storage.write(encrypted);
   }
 
   Future<void> add({

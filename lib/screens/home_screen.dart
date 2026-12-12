@@ -17,6 +17,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   String _generated = '';
   String _analysis = '';
+  String _vaultError = '';
 
   @override
   void initState() {
@@ -28,21 +29,33 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       await _vault.load();
     } catch (_) {
-      _analysis = 'Could not unlock/read the local vault.';
+      _vaultError = 'Could not unlock/read the local vault.';
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _addDemoEntry() async {
-    final title = 'Example account';
-    await _vault.add(
-      title: title,
-      username: 'example@example.com',
-      password: PasswordGenerator.generate(),
-      website: 'https://example.com',
-    );
-    if (mounted) setState(() {});
+    const title = 'Example account';
+    try {
+      await _vault.add(
+        title: title,
+        username: 'example@example.com',
+        password: PasswordGenerator.generate(),
+        website: 'https://example.com',
+      );
+      if (mounted) {
+        setState(() {
+          _vaultError = '';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _vaultError = 'Could not save the entry.';
+        });
+      }
+    }
   }
 
   void _generate() {
@@ -144,11 +157,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     )),
-                if (_analysis.isNotEmpty)
+                if (_vaultError.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 16),
-                    child: Text(_analysis,
-                        style: const TextStyle(color: Colors.white70)),
+                    child: Text(_vaultError,
+                        style: const TextStyle(color: Colors.orangeAccent)),
                   ),
               ],
             ),
