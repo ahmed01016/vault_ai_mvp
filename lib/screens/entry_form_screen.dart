@@ -31,6 +31,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
   late final TextEditingController _password;
   late final TextEditingController _website;
   late final TextEditingController _notes;
+  bool _favorite = false;
   late EntryCategory _category;
   bool _obscure = true;
   bool _saving = false;
@@ -47,6 +48,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     _password = TextEditingController(text: entry?.password ?? widget.initialPassword ?? '');
     _website = TextEditingController(text: entry?.website ?? '');
     _notes = TextEditingController(text: entry?.notes ?? '');
+    _favorite = entry?.favorite ?? false;
     _category = entry?.category ?? EntryCategory.other;
   }
 
@@ -86,6 +88,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
             website: _website.text.trim(),
             notes: _notes.text.trim(),
             category: _category,
+            favorite: _favorite,
             updatedAt: DateTime.now(),
           ),
         );
@@ -97,6 +100,7 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
           website: _website.text.trim(),
           notes: _notes.text.trim(),
           category: _category,
+          favorite: _favorite,
         );
         await widget.session.addEntry(entry);
       }
@@ -243,6 +247,27 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
                     ),
                 ],
               ),
+              Row(
+                children: [
+                  Icon(
+                    _favorite ? Icons.star_rounded : Icons.star_border_rounded,
+                    size: 20,
+                    color: _favorite ? p.warn : p.textDim,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.t('favourites'),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: p.text),
+                    ),
+                  ),
+                  Switch(
+                    value: _favorite,
+                    onChanged: (value) => setState(() => _favorite = value),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               FieldLabel(context.t('notes')),
               TextField(
                 controller: _notes,

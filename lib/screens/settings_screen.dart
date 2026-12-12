@@ -4,8 +4,12 @@ import '../app/l10n.dart';
 import '../app/session.dart';
 import '../app/theme.dart';
 import '../widgets/ui.dart';
+import 'activity_screen.dart';
 import 'backup_screen.dart';
 import 'change_master_screen.dart';
+import 'contact_screen.dart';
+import 'devices_screen.dart';
+import 'profile_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.session});
@@ -41,6 +45,9 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           GlassCard(
             padding: const EdgeInsets.all(14),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+            ),
             child: Row(
               children: [
                 Container(
@@ -113,9 +120,55 @@ class SettingsScreen extends StatelessWidget {
             child: _Tile(
               icon: Icons.cloud_upload_rounded,
               label: context.t('backupTitle'),
+              trailing: Text(
+                session.records.lastBackupAt == null
+                    ? context.t('never')
+                    : context.t('lastBackupLabel'),
+                style: TextStyle(fontSize: 11.5, color: p.textDim),
+              ),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => BackupScreen(session: session)),
               ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          SectionHeader(title: context.t('devicesTitle')),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _Tile(
+                  icon: Icons.devices_other_rounded,
+                  label: context.t('devicesTitle'),
+                  trailing: Text(
+                    '${session.records.devices.length}',
+                    style: TextStyle(fontSize: 12, color: p.textDim),
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => DevicesScreen(session: session)),
+                  ),
+                ),
+                Divider(color: p.stroke, height: 1),
+                _Tile(
+                  icon: Icons.history_rounded,
+                  label: context.t('activityTitle'),
+                  trailing: Text(
+                    '${session.records.activity.length}',
+                    style: TextStyle(fontSize: 12, color: p.textDim),
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => ActivityScreen(session: session)),
+                  ),
+                ),
+                Divider(color: p.stroke, height: 1),
+                _Tile(
+                  icon: Icons.support_agent_rounded,
+                  label: context.t('contactTitle'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => ContactScreen(session: session)),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),

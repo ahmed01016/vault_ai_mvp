@@ -19,6 +19,7 @@ class _CreateMasterScreenState extends State<CreateMasterScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _obscure = true;
+  bool _obscureConfirm = true;
   String? _error;
 
   @override
@@ -135,10 +136,20 @@ class _CreateMasterScreenState extends State<CreateMasterScreen> {
                     FieldLabel(context.t('confirmPassword')),
                     TextField(
                       controller: _confirm,
-                      obscureText: _obscure,
+                      obscureText: _obscureConfirm,
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(hintText: '••••••••••'),
+                      decoration: InputDecoration(
+                        hintText: '••••••••••',
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                          icon: Icon(
+                            _obscureConfirm ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                            size: 20,
+                            color: p.textDim,
+                          ),
+                        ),
+                      ),
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 14),

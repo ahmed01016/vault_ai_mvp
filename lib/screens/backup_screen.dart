@@ -19,6 +19,7 @@ class _BackupScreenState extends State<BackupScreen> {
   final _password = TextEditingController();
   bool _exporting = false;
   bool _restoring = false;
+  bool _obscure = true;
   String? _error;
 
   @override
@@ -108,6 +109,62 @@ class _BackupScreenState extends State<BackupScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 children: [
                   GlassCard(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.cloud_off_rounded, size: 18, color: p.textDim),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                context.t('backupStatus'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.text,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: p.warn.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                context.t('notConnected'),
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.warn,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        _StatusRow(
+                          label: context.t('lastBackupLabel'),
+                          value: widget.session.records.lastBackupAt == null
+                              ? context.t('never')
+                              : _formatStamp(widget.session.records.lastBackupAt!),
+                        ),
+                        _StatusRow(
+                          label: context.t('backupAccounts'),
+                          value: '${widget.session.entries.length}',
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          context.t('contactLocalNote'),
+                          style: TextStyle(fontSize: 10.5, height: 1.5, color: p.textDim),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  GlassCard(
                     gradient: LinearGradient(
                       colors: [p.primary.withValues(alpha: 0.18), p.secondary.withValues(alpha: 0.08)],
                     ),
@@ -164,8 +221,18 @@ class _BackupScreenState extends State<BackupScreen> {
                         FieldLabel(context.t('importPassword')),
                         TextField(
                           controller: _password,
-                          obscureText: true,
-                          decoration: const InputDecoration(hintText: '••••••••'),
+                          obscureText: _obscure,
+                          decoration: InputDecoration(
+                            hintText: '••••••••',
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                                size: 20,
+                                color: p.textDim,
+                              ),
+                            ),
+                          ),
                         ),
                         if (_error != null) ...[
                           const SizedBox(height: 12),
@@ -189,4 +256,36 @@ class _BackupScreenState extends State<BackupScreen> {
       ),
     );
   }
+}
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.p;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: p.textDim))),
+          Text(
+            value,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.text),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatStamp(DateTime value) {
+  final diff = DateTime.now().difference(value);
+  if (diff.inMinutes < 1) return 'now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m';
+  if (diff.inHours < 24) return '${diff.inHours}h';
+  return '${diff.inDays}d';
 }

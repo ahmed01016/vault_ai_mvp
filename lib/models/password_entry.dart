@@ -26,6 +26,7 @@ class PasswordEntry {
     required this.website,
     this.notes = '',
     this.category = EntryCategory.other,
+    this.favorite = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -37,6 +38,7 @@ class PasswordEntry {
   final String website;
   final String notes;
   final EntryCategory category;
+  final bool favorite;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -47,6 +49,7 @@ class PasswordEntry {
     String? website,
     String? notes,
     EntryCategory? category,
+    bool? favorite,
     DateTime? updatedAt,
   }) => PasswordEntry(
     id: id,
@@ -56,6 +59,7 @@ class PasswordEntry {
     website: website ?? this.website,
     notes: notes ?? this.notes,
     category: category ?? this.category,
+    favorite: favorite ?? this.favorite,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -68,6 +72,7 @@ class PasswordEntry {
     'website': website,
     'notes': notes,
     'category': category.id,
+    'favorite': favorite,
     'createdAt': createdAt.toUtc().toIso8601String(),
     'updatedAt': updatedAt.toUtc().toIso8601String(),
   };
@@ -84,6 +89,7 @@ class PasswordEntry {
       website: (json['website'] as String?) ?? '',
       notes: (json['notes'] as String?) ?? '',
       category: EntryCategoryX.parse(json['category'] as String?),
+      favorite: (json['favorite'] as bool?) ?? false,
       createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ?? now,
       updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? '') ?? now,
     );

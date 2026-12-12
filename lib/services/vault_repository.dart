@@ -139,6 +139,7 @@ class VaultRepository {
     required String website,
     required String notes,
     required EntryCategory category,
+    bool favorite = false,
   }) {
     final now = DateTime.now();
     return PasswordEntry(
@@ -149,6 +150,7 @@ class VaultRepository {
       website: website,
       notes: notes,
       category: category,
+      favorite: favorite,
       createdAt: now,
       updatedAt: now,
     );

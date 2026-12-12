@@ -7,6 +7,7 @@ import '../services/app_settings.dart';
 import '../services/backup_service.dart';
 import '../services/kv_store.dart';
 import '../services/kv_store_factory.dart';
+import '../services/local_records.dart';
 import '../services/security_analyzer.dart';
 import '../services/vault_repository.dart';
 import 'l10n.dart';
@@ -26,6 +27,7 @@ class Session extends ChangeNotifier {
 
   final KeyValueStore _store;
   final BackupSink _backupSink;
+  late final LocalRecords records = LocalRecords(_store);
   late final VaultRepository _repo;
 
   static const Duration idleLimit = Duration(minutes: 2);
@@ -49,6 +51,7 @@ class Session extends ChangeNotifier {
 
   Future<void> boot() async {
     settings = await AppSettings.load(_store);
+    await records.load();
     L10n.current.value = settings.lang;
     try {
       presence = await _repo.presence();
@@ -68,6 +71,8 @@ class Session extends ChangeNotifier {
     notifyListeners();
     try {
       _vault = await _repo.createVault(password);
+      await records.addEvent('create');
+      await records.touchDevice();
       status = VaultStatus.unlocked;
       presence = VaultPresence.current;
       migrating = false;
@@ -91,6 +96,8 @@ class Session extends ChangeNotifier {
     notifyListeners();
     try {
       _vault = await _repo.unlock(password);
+      await records.addEvent('unlock');
+      await records.touchDevice();
       status = VaultStatus.unlocked;
       lastLockReason = LockReason.none;
       _unlockedAt = DateTime.now();
@@ -113,6 +120,7 @@ class Session extends ChangeNotifier {
     _vault = null;
     status = VaultStatus.locked;
     lastLockReason = reason;
+    records.addEvent('lock');
     notifyListeners();
   }
 
@@ -168,6 +176,7 @@ class Session extends ChangeNotifier {
     required String website,
     required String notes,
     required EntryCategory category,
+    bool favorite = false,
   }) => _repo.newEntry(
     title: title,
     username: username,
@@ -175,6 +184,7 @@ class Session extends ChangeNotifier {
     website: website,
     notes: notes,
     category: category,
+    favorite: favorite,
   );
 
   Future<bool> changeMaster(String current, String next) async {
@@ -187,6 +197,7 @@ class Session extends ChangeNotifier {
       // Prove the current password really opens the vault before re-encrypting.
       await _repo.unlock(current);
       _vault = await _repo.changePassword(vault, next);
+      await records.addEvent('password');
       busy = false;
       notifyListeners();
       return true;
@@ -209,7 +220,10 @@ class Session extends ChangeNotifier {
         .split('.')
         .first;
     final fileName = 'vault-ai-backup-$stamp.json';
-    return _backupSink.save(fileName, _repo.exportPayload(vault));
+    final path = await _backupSink.save(fileName, _repo.exportPayload(vault));
+    await records.markBackup();
+    notifyListeners();
+    return path;
   }
 
   Future<bool> restoreBackup(String raw, String password, RestoreMode mode) async {
@@ -232,6 +246,7 @@ class Session extends ChangeNotifier {
         }
       }
       await _repo.persist(vault);
+      await records.addEvent('restore');
       busy = false;
       notifyListeners();
       return true;
@@ -241,6 +256,19 @@ class Session extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  Future<void> toggleFavorite(PasswordEntry entry) async {
+    await updateEntry(entry.copyWith(favorite: !entry.favorite));
+  }
+
+  Future<void> addContactMessage({
+    required String name,
+    required String contact,
+    required String body,
+  }) async {
+    await records.addMessage(name: name, contact: contact, body: body);
+    notifyListeners();
   }
 
   Future<void> setLang(String lang) async {

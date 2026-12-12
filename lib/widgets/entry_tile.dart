@@ -15,6 +15,7 @@ class EntryTile extends StatelessWidget {
     required this.onDelete,
     this.weak = false,
     this.reused = false,
+    this.onFavorite,
   });
 
   final PasswordEntry entry;
@@ -22,6 +23,7 @@ class EntryTile extends StatelessWidget {
   final VoidCallback onDelete;
   final bool weak;
   final bool reused;
+  final VoidCallback? onFavorite;
 
   Future<void> _copyPassword(BuildContext context) async {
     await ClipboardService.copySecret(entry.password);
@@ -84,6 +86,17 @@ class EntryTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (onFavorite != null)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: context.t('favourites'),
+                onPressed: onFavorite,
+                icon: Icon(
+                  entry.favorite ? Icons.star_rounded : Icons.star_border_rounded,
+                  size: 19,
+                  color: entry.favorite ? p.warn : p.textDim,
+                ),
+              ),
             IconButton(
               visualDensity: VisualDensity.compact,
               tooltip: context.t('copyPassword'),

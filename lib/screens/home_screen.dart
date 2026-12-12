@@ -238,6 +238,32 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+          if (health.weakCount > 0) ...[
+            const SizedBox(height: 14),
+            GlassCard(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              borderColor: p.warn.withValues(alpha: 0.45),
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 20, color: p.warn),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      context.t('weakWarning'),
+                      style: TextStyle(fontSize: 12.5, height: 1.4, color: p.text),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => onSelectTab(2),
+                    child: Text(
+                      context.t('review'),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 22),
           SectionHeader(title: context.t('quickTools')),
           Row(
@@ -339,6 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 reused: health.reusedIds.contains(entry.id),
                 onOpen: () => _openForm(context, entry: entry),
                 onDelete: () => _delete(context, entry),
+                onFavorite: () => session.toggleFavorite(entry),
               );
             }),
         ],

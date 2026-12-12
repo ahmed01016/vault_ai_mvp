@@ -20,6 +20,9 @@ class _ChangeMasterScreenState extends State<ChangeMasterScreen> {
   final _next = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
+  bool _o1 = true;
+  bool _o2 = true;
+  bool _o3 = true;
   String? _error;
 
   @override
@@ -100,26 +103,56 @@ class _ChangeMasterScreenState extends State<ChangeMasterScreen> {
                   FieldLabel(context.t('currentPassword')),
                   TextField(
                     controller: _current,
-                    obscureText: true,
+                    obscureText: _o1,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(hintText: '••••••••'),
+                    decoration: InputDecoration(
+                      hintText: '••••••••',
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _o1 = !_o1),
+                        icon: Icon(
+                          _o1 ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                          size: 20,
+                          color: p.textDim,
+                        ),
+                      ),
+                    ),
                   ),
                   FieldLabel(context.t('newPassword')),
                   TextField(
                     controller: _next,
-                    obscureText: true,
+                    obscureText: _o2,
                     onChanged: (_) => setState(() {}),
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(hintText: '••••••••'),
+                    decoration: InputDecoration(
+                      hintText: '••••••••',
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _o2 = !_o2),
+                        icon: Icon(
+                          _o2 ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                          size: 20,
+                          color: p.textDim,
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   StrengthBar(password: _next.text),
                   FieldLabel(context.t('confirmNew')),
                   TextField(
                     controller: _confirm,
-                    obscureText: true,
+                    obscureText: _o3,
                     onSubmitted: (_) => _submit(),
-                    decoration: const InputDecoration(hintText: '••••••••'),
+                    decoration: InputDecoration(
+                      hintText: '••••••••',
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _o3 = !_o3),
+                        icon: Icon(
+                          _o3 ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                          size: 20,
+                          color: p.textDim,
+                        ),
+                      ),
+                    ),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 14),

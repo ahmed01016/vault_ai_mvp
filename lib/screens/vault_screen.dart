@@ -20,6 +20,7 @@ class VaultScreen extends StatefulWidget {
 class _VaultScreenState extends State<VaultScreen> {
   final _search = TextEditingController();
   EntryCategory? _category;
+  bool _favouritesOnly = false;
   String _query = '';
 
   @override
@@ -33,7 +34,8 @@ class _VaultScreenState extends State<VaultScreen> {
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return entries.where((entry) {
       final byCategory = _category == null || entry.category == _category;
-      return byCategory && entry.matches(_query);
+      final byFavourite = !_favouritesOnly || entry.favorite;
+      return byCategory && byFavourite && entry.matches(_query);
     }).toList();
   }
 
@@ -120,6 +122,12 @@ class _VaultScreenState extends State<VaultScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
                     PillChip(
+                      label: context.t('favourites'),
+                      selected: _favouritesOnly,
+                      onTap: () => setState(() => _favouritesOnly = !_favouritesOnly),
+                    ),
+                    const SizedBox(width: 8),
+                    PillChip(
                       label: context.t('catAll'),
                       selected: _category == null,
                       onTap: () => setState(() => _category = null),
@@ -164,6 +172,7 @@ class _VaultScreenState extends State<VaultScreen> {
                             reused: health.reusedIds.contains(entry.id),
                             onOpen: () => _openForm(context, entry: entry),
                             onDelete: () => _delete(context, entry),
+                            onFavorite: () => widget.session.toggleFavorite(entry),
                           );
                         },
                       ),
