@@ -6,6 +6,7 @@ import '../app/theme.dart';
 import '../widgets/ui.dart';
 import 'activity_screen.dart';
 import 'backup_screen.dart';
+import 'cloud_card.dart';
 import 'change_master_screen.dart';
 import 'contact_screen.dart';
 import 'devices_screen.dart';
@@ -131,6 +132,9 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 20),
+          SectionHeader(title: context.t('cloudSection')),
+          CloudCard(session: session),
           const SizedBox(height: 20),
           SectionHeader(title: context.t('devicesTitle')),
           GlassCard(

@@ -53,7 +53,7 @@ class _ContactScreenState extends State<ContactScreen> {
       _sending = true;
       _error = null;
     });
-    await widget.session.addContactMessage(
+    final cloudOk = await widget.session.addContactMessage(
       name: _name.text,
       contact: _contact.text,
       body: body,
@@ -65,7 +65,7 @@ class _ContactScreenState extends State<ContactScreen> {
       _contact.clear();
       _body.clear();
     });
-    showSnack(context, context.t('messageSaved'));
+    showSnack(context, context.t(cloudOk ? 'messageSavedCloud' : 'messageSaved'));
   }
 
   @override

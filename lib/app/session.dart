@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/password_entry.dart';
 import '../services/app_settings.dart';
+import '../services/cloud_sync.dart';
 import '../services/backup_service.dart';
 import '../services/kv_store.dart';
 import '../services/kv_store_factory.dart';
@@ -17,6 +18,8 @@ enum VaultStatus { booting, needsSetup, locked, unlocked }
 enum LockReason { none, auto, manual }
 
 enum RestoreMode { replace, merge }
+
+enum SyncState { signedOut, pending, syncing, synced, failed }
 
 class Session extends ChangeNotifier {
   Session({KeyValueStore? store})
@@ -41,6 +44,14 @@ class Session extends ChangeNotifier {
   bool busy = false;
   bool migrating = false;
 
+  late final CloudSync cloud = CloudSync();
+  SyncState syncState = SyncState.signedOut;
+  DateTime? lastSyncedAt;
+  String? syncError;
+  String? authError;
+  bool authAwaitingConfirmation = false;
+  Timer? _pushTimer;
+
   Timer? _idleTimer;
   DateTime? _unlockedAt;
 
@@ -51,6 +62,7 @@ class Session extends ChangeNotifier {
 
   Future<void> boot() async {
     settings = await AppSettings.load(_store);
+    unawaited(_bootCloud());
     await records.load();
     L10n.current.value = settings.lang;
     try {
@@ -71,6 +83,7 @@ class Session extends ChangeNotifier {
     notifyListeners();
     try {
       _vault = await _repo.createVault(password);
+      _touchSync();
       await records.addEvent('create');
       await records.touchDevice();
       status = VaultStatus.unlocked;
@@ -145,6 +158,7 @@ class Session extends ChangeNotifier {
     if (vault == null) return;
     vault.entries.add(entry);
     await _repo.persist(vault);
+    _touchSync();
     notifyListeners();
   }
 
@@ -158,6 +172,7 @@ class Session extends ChangeNotifier {
       vault.entries[index] = entry;
     }
     await _repo.persist(vault);
+    _touchSync();
     notifyListeners();
   }
 
@@ -166,6 +181,7 @@ class Session extends ChangeNotifier {
     if (vault == null) return;
     vault.entries.removeWhere((e) => e.id == id);
     await _repo.persist(vault);
+    _touchSync();
     notifyListeners();
   }
 
@@ -246,6 +262,7 @@ class Session extends ChangeNotifier {
         }
       }
       await _repo.persist(vault);
+      _touchSync();
       await records.addEvent('restore');
       busy = false;
       notifyListeners();
@@ -262,13 +279,21 @@ class Session extends ChangeNotifier {
     await updateEntry(entry.copyWith(favorite: !entry.favorite));
   }
 
-  Future<void> addContactMessage({
+  /// Saves the message locally and, when the network allows, into the
+  /// Supabase contact_messages table. Returns whether the cloud copy landed.
+  Future<bool> addContactMessage({
     required String name,
     required String contact,
     required String body,
   }) async {
     await records.addMessage(name: name, contact: contact, body: body);
     notifyListeners();
+    try {
+      await cloud.sendContactMessage(name: name, contact: contact, body: body);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> setLang(String lang) async {
@@ -288,6 +313,154 @@ class Session extends ChangeNotifier {
     settings.lastCheck = DateTime.now();
     await settings.save(_store);
     notifyListeners();
+  }
+
+  Future<void> _bootCloud() async {
+    try {
+      await cloud.init();
+      syncState = cloud.signedIn ? SyncState.synced : SyncState.signedOut;
+    } catch (_) {
+      syncState = SyncState.signedOut;
+    }
+    notifyListeners();
+  }
+
+  bool get cloudSignedIn => cloud.signedIn;
+  String? get cloudEmail => cloud.email;
+
+  void _touchSync() {
+    if (!cloud.signedIn) return;
+    syncState = SyncState.pending;
+    notifyListeners();
+    _pushTimer?.cancel();
+    _pushTimer = Timer(const Duration(seconds: 2), () => unawaited(syncNow()));
+  }
+
+  Future<bool> cloudSignIn(String email, String password) async {
+    busy = true;
+    lastError = null;
+    authError = null;
+    authAwaitingConfirmation = false;
+    notifyListeners();
+    try {
+      await cloud.signIn(email.trim(), password);
+      lastSyncedAt = DateTime.now();
+      syncState = SyncState.synced;
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = 'auth';
+      authError = error.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> cloudSignUp(String email, String password) async {
+    busy = true;
+    lastError = null;
+    authError = null;
+    authAwaitingConfirmation = false;
+    notifyListeners();
+    try {
+      final signedInNow = await cloud.signUp(email.trim(), password);
+      if (signedInNow) {
+        syncState = SyncState.synced;
+        lastSyncedAt = DateTime.now();
+      } else {
+        syncState = SyncState.signedOut;
+        authAwaitingConfirmation = true;
+      }
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = 'auth';
+      authError = error.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> cloudResetPassword(String email) async {
+    try {
+      await cloud.resetPassword(email.trim());
+      return true;
+    } catch (error) {
+      authError = error.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> cloudSignOut() async {
+    _pushTimer?.cancel();
+    await cloud.signOut();
+    syncState = SyncState.signedOut;
+    lastSyncedAt = null;
+    syncError = null;
+    notifyListeners();
+  }
+
+  Future<void> syncNow() async {
+    final vault = _vault;
+    if (vault == null) return;
+    if (!cloud.signedIn) {
+      syncState = SyncState.signedOut;
+      notifyListeners();
+      return;
+    }
+    syncState = SyncState.syncing;
+    notifyListeners();
+    try {
+      await cloud.push(_repo.exportPayload(vault));
+      lastSyncedAt = DateTime.now();
+      syncState = SyncState.synced;
+      syncError = null;
+    } catch (error) {
+      syncState = SyncState.failed;
+      syncError = error.toString();
+    }
+    notifyListeners();
+  }
+
+  /// Replaces the local vault with the encrypted copy from the cloud. The copy
+  /// is opened with the master password, so the password never leaves here.
+  Future<bool> restoreFromCloud(String password) async {
+    busy = true;
+    lastError = null;
+    notifyListeners();
+    try {
+      final blob = await cloud.pull();
+      if (blob == null) {
+        busy = false;
+        lastError = 'cloudEmpty';
+        notifyListeners();
+        return false;
+      }
+      final restored = await _repo.openBackup(blob.ciphertext, password);
+      await _repo.persist(restored);
+      _vault = restored;
+      status = VaultStatus.unlocked;
+      presence = VaultPresence.current;
+      migrating = false;
+      _unlockedAt = DateTime.now();
+      _startIdleTimer();
+      await records.addEvent('restore');
+      lastSyncedAt = blob.updatedAt;
+      syncState = SyncState.synced;
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = 'password';
+      notifyListeners();
+      return false;
+    }
   }
 
   int get daysSinceCheck {
