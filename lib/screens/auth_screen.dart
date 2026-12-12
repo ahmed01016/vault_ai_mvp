@@ -266,10 +266,11 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.p;
-    final inset = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.only(bottom: inset),
-      child: Container(
+    // The app runs in the browser, where there is no real on-screen keyboard.
+    // Padding the sheet by viewInsets.bottom left its lower half painted but
+    // untappable, so the sheet is laid out against the full screen instead and
+    // scrolls internally when it needs to.
+    return Container(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.9,
         ),
@@ -397,7 +398,6 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
             ],
           ),
         ),
-      ),
     );
   }
 }
