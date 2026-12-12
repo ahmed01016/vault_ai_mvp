@@ -36,6 +36,10 @@ class Session extends ChangeNotifier {
 
   static const Duration idleLimit = Duration(minutes: 2);
 
+  /// A network call that hangs must not leave the UI spinning: every cloud
+  /// request gives up and reports a failure the screens can show.
+  static const Duration netLimit = Duration(seconds: 25);
+
   AppSettings settings = AppSettings();
   VaultStatus status = VaultStatus.booting;
   VaultPresence presence = VaultPresence.none;
@@ -391,7 +395,7 @@ class Session extends ChangeNotifier {
     authAwaitingConfirmation = false;
     notifyListeners();
     try {
-      await cloud.signIn(email.trim(), password);
+      await cloud.signIn(email.trim(), password).timeout(netLimit);
       busy = false;
       // Never claim a sync that has not happened. Look at what the cloud
       // holds first: if a copy is already there, leave it alone and say so;
@@ -399,7 +403,7 @@ class Session extends ChangeNotifier {
       remoteAvailable = false;
       syncError = null;
       try {
-        final remote = await cloud.pull();
+        final remote = await cloud.pull().timeout(netLimit);
         if (remote != null) {
           lastSyncedAt = remote.updatedAt;
           remoteAvailable = true;
@@ -407,7 +411,7 @@ class Session extends ChangeNotifier {
         } else {
           final vault = _vault;
           if (vault != null) {
-            await cloud.push(_repo.exportPayload(vault));
+            await cloud.push(_repo.exportPayload(vault)).timeout(netLimit);
             lastSyncedAt = DateTime.now();
             syncState = SyncState.synced;
           } else {
@@ -488,7 +492,7 @@ class Session extends ChangeNotifier {
     syncState = SyncState.syncing;
     notifyListeners();
     try {
-      await cloud.push(_repo.exportPayload(vault));
+      await cloud.push(_repo.exportPayload(vault)).timeout(netLimit);
       lastSyncedAt = DateTime.now();
       remoteAvailable = false;
       syncState = SyncState.synced;
@@ -507,7 +511,7 @@ class Session extends ChangeNotifier {
     lastError = null;
     notifyListeners();
     try {
-      final blob = await cloud.pull();
+      final blob = await cloud.pull().timeout(netLimit);
       if (blob == null) {
         busy = false;
         lastError = 'cloudEmpty';
