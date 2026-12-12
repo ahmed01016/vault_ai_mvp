@@ -25,6 +25,6 @@ stays off rather than half-working.
    secret it shows.
 3. `supabase secrets set HOOK_SECRET=... WHATSAPP_ACCESS_TOKEN=... WHATSAPP_PHONE_NUMBER_ID=... WHATSAPP_TEMPLATE_NAME=...`
 4. Set `kPhoneSignInEnabled = true` and rebuild.
-5. Until the WhatsApp secrets exist the function answers 501 with
+5. Without `HOOK_SECRET`, the function rejects all requests with 503. For authenticated requests, until the WhatsApp secrets exist the function answers 501 with
    `whatsapp_sender_not_configured`, so a missing sender can never look like a
    delivered code.

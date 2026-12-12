@@ -26,17 +26,11 @@
 
 const encoder = new TextEncoder();
 
-function base64ToBytes(value: string): Uint8Array {
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
 }
 
 // Verifies the standardwebhooks signature Supabase signs hook calls with.
@@ -52,26 +46,22 @@ async function signatureOk(
   if (!Number.isFinite(seconds)) return false;
   if (Math.abs(Date.now() / 1000 - seconds) > 300) return false;
 
-  const keyBytes = base64ToBytes(secret.replace(/^v1,/, "").replace(/^whsec_/, ""));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    keyBytes,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const mac = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    encoder.encode(`${id}.${timestamp}.${body}`),
-  );
-  const expected = bytesToBase64(new Uint8Array(mac));
-
-  return signatureHeader
-    .split(" ")
-    .map((part) => part.trim())
-    .filter((part) => part.startsWith("v1,"))
-    .some((part) => part.slice(3) === expected);
+  try {
+    const keyBytes = base64ToBytes(secret.replace(/^v1,/, "").replace(/^whsec_/, ""));
+    const key = await crypto.subtle.importKey(
+      "raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
+    );
+    const message = encoder.encode(`${id}.${timestamp}.${body}`);
+    for (const part of signatureHeader.split(/\s+/)) {
+      if (!part.startsWith("v1,")) continue;
+      let signature: Uint8Array<ArrayBuffer>;
+      try { signature = base64ToBytes(part.slice(3)); } catch { continue; }
+      if (await crypto.subtle.verify("HMAC", key, signature, message)) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 Deno.serve(async (req: Request) => {
@@ -85,20 +75,15 @@ Deno.serve(async (req: Request) => {
   const body = await req.text();
   const hookSecret = Deno.env.get("HOOK_SECRET");
 
-  if (hookSecret) {
-    const ok = await signatureOk(
-      hookSecret,
-      req.headers.get("webhook-id"),
-      req.headers.get("webhook-timestamp"),
-      req.headers.get("webhook-signature"),
-      body,
-    );
-    if (!ok) {
-      return new Response(JSON.stringify({ error: "bad signature" }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      });
-    }
+  if (!hookSecret) {
+    return Response.json({ error: "hook_secret_not_configured" }, { status: 503 });
+  }
+  const ok = await signatureOk(
+    hookSecret, req.headers.get("webhook-id"), req.headers.get("webhook-timestamp"),
+    req.headers.get("webhook-signature"), body,
+  );
+  if (!ok) {
+    return Response.json({ error: "bad signature" }, { status: 401 });
   }
 
   let payload: { user?: { phone?: string }; sms?: { otp?: string } } = {};
@@ -111,9 +96,10 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const to = payload.user?.phone;
-  const otp = payload.sms?.otp;
-  if (!to || !otp) {
+  const to = payload?.user?.phone;
+  const otp = payload?.sms?.otp;
+  if (typeof to !== "string" || !/^\+?[1-9]\d{6,14}$/.test(to) ||
+      typeof otp !== "string" || !/^\d{4,10}$/.test(otp)) {
     return new Response(JSON.stringify({ error: "missing phone or otp" }), {
       status: 400,
       headers: { "content-type": "application/json" },
@@ -166,8 +152,7 @@ Deno.serve(async (req: Request) => {
   );
 
   if (!response.ok) {
-    const detail = await response.text();
-    console.error("whatsapp send failed", response.status, detail);
+    console.error("WhatsApp send failed", response.status);
     return new Response(JSON.stringify({ error: "send_failed", status: response.status }), {
       status: 502,
       headers: { "content-type": "application/json" },
