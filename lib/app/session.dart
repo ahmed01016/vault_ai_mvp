@@ -479,6 +479,67 @@ class Session extends ChangeNotifier {
     }
   }
 
+  /// Phone sign-in: the number only identifies the cloud account. The master
+  /// password still decrypts the vault locally, exactly as it does with email.
+  Future<bool> cloudSendPhoneOtp(String phone) async {
+    busy = true;
+    authError = null;
+    notifyListeners();
+    try {
+      await cloud.sendPhoneOtp(phone.trim()).timeout(netLimit);
+      busy = false;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = 'auth';
+      authError = error.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> cloudVerifyPhoneOtp(String phone, String code) async {
+    busy = true;
+    authError = null;
+    notifyListeners();
+    try {
+      await cloud.verifyPhoneOtp(phone.trim(), code.trim()).timeout(netLimit);
+      busy = false;
+      remoteAvailable = false;
+      syncError = null;
+      try {
+        final remote = await cloud.pull().timeout(netLimit);
+        if (remote != null) {
+          lastSyncedAt = remote.updatedAt;
+          remoteAvailable = true;
+          syncState = SyncState.pending;
+        } else {
+          final vault = _vault;
+          if (vault != null) {
+            await cloud.push(_repo.exportPayload(vault)).timeout(netLimit);
+            lastSyncedAt = DateTime.now();
+            syncState = SyncState.synced;
+          } else {
+            lastSyncedAt = null;
+            syncState = SyncState.pending;
+          }
+        }
+      } catch (error) {
+        syncState = SyncState.pending;
+        syncError = error.toString();
+      }
+      notifyListeners();
+      return true;
+    } catch (error) {
+      busy = false;
+      lastError = 'auth';
+      authError = error.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> cloudResetPassword(String email) async {
     try {
       await cloud.resetPassword(email.trim());

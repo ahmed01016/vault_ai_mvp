@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app/config.dart';
 import '../app/l10n.dart';
 import '../app/session.dart';
 import '../app/theme.dart';
@@ -225,6 +226,14 @@ class _UnlockScreenState extends State<UnlockScreen> {
                         ),
                       ],
                     ),
+                    if (kPhoneSignInEnabled) ...[
+                      const SizedBox(height: 10),
+                      SoftButton(
+                        label: context.t('authPhone'),
+                        height: 44,
+                        onPressed: () => showCloudAuthSheet(context, session, startPhone: true),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     Text(
                       context.t('masterStaysLocal'),

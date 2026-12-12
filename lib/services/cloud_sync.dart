@@ -56,6 +56,20 @@ class CloudSync {
     await client.auth.signInWithPassword(email: email, password: password);
   }
 
+  /// Sends a one-time code to [phone] in E.164 form (+20...). Needs the
+  /// Supabase Phone provider plus a working SMS sender, so this stays behind
+  /// kPhoneSignInEnabled until one exists.
+  Future<void> sendPhoneOtp(String phone) async {
+    await init();
+    await client.auth.signInWithOtp(phone: phone);
+  }
+
+  /// Checks the one-time code and signs the device in when it matches.
+  Future<void> verifyPhoneOtp(String phone, String token) async {
+    await init();
+    await client.auth.verifyOTP(phone: phone, token: token, type: OtpType.sms);
+  }
+
   Future<void> signOut() async {
     if (!_ready) return;
     await client.auth.signOut();

@@ -44,6 +44,11 @@ class _ContactScreenState extends State<ContactScreen> {
   }
 
   Future<void> _send() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = context.t('nameRequired'));
+      return;
+    }
     final body = _body.text.trim();
     if (body.isEmpty) {
       setState(() => _error = context.t('messageRequired'));
@@ -54,7 +59,7 @@ class _ContactScreenState extends State<ContactScreen> {
       _error = null;
     });
     final cloudOk = await widget.session.addContactMessage(
-      name: _name.text,
+      name: name,
       contact: _contact.text,
       body: body,
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app/config.dart';
 import '../app/l10n.dart';
 import '../app/session.dart';
 import '../app/theme.dart';
@@ -169,20 +170,30 @@ Future<void> showCloudAuthSheet(
   BuildContext context,
   Session session, {
   bool restore = false,
+  bool startPhone = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _CloudAuthSheet(session: session, restore: restore),
+    builder: (_) => _CloudAuthSheet(
+      session: session,
+      restore: restore,
+      startPhone: startPhone,
+    ),
   );
 }
 
 class _CloudAuthSheet extends StatefulWidget {
-  const _CloudAuthSheet({required this.session, required this.restore});
+  const _CloudAuthSheet({
+    required this.session,
+    required this.restore,
+    this.startPhone = false,
+  });
 
   final Session session;
   final bool restore;
+  final bool startPhone;
 
   @override
   State<_CloudAuthSheet> createState() => _CloudAuthSheetState();
@@ -192,15 +203,27 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _master = TextEditingController();
+  final _phone = TextEditingController(text: '+20');
+  final _code = TextEditingController();
   String? _note;
   bool _askMaster = false;
   bool _busy = false;
+  bool _phoneMode = false;
+  bool _codeSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _phoneMode = kPhoneSignInEnabled && widget.startPhone;
+  }
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
     _master.dispose();
+    _phone.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -232,6 +255,53 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
     }
     if (!session.cloudSignedIn) {
       setState(() => _note = context.t('authFailed'));
+      return;
+    }
+    if (widget.restore) {
+      setState(() {
+        _askMaster = true;
+        _note = null;
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  String get _e164 => _phone.text.replaceAll(' ', '').replaceAll('-', '').trim();
+
+  Future<void> _sendPhoneCode() async {
+    final phone = _e164;
+    if (!phone.startsWith('+') || phone.length < 9) {
+      setState(() => _note = context.t('phoneInvalid'));
+      return;
+    }
+    setState(() {
+      _note = null;
+      _busy = true;
+    });
+    final ok = await widget.session.cloudSendPhoneOtp(phone);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _codeSent = ok;
+      _note = ok ? context.t('phoneCodeSent') : (widget.session.authError ?? context.t('authFailed'));
+    });
+  }
+
+  Future<void> _verifyPhoneCode() async {
+    if (_code.text.trim().length < 4) {
+      setState(() => _note = context.t('authMissing'));
+      return;
+    }
+    setState(() {
+      _note = null;
+      _busy = true;
+    });
+    final ok = await widget.session.cloudVerifyPhoneOtp(_e164, _code.text);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) {
+      setState(() => _note = widget.session.authError ?? context.t('authFailed'));
       return;
     }
     if (widget.restore) {
@@ -322,7 +392,32 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
                 style: TextStyle(fontSize: 11.5, height: 1.55, color: p.textDim),
               ),
               const SizedBox(height: 16),
-              if (!_askMaster) ...[
+              if (!_askMaster && _phoneMode) ...[
+                Text(context.t('authPhoneHint'), style: TextStyle(fontSize: 12, color: p.textDim)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(hintText: '+201000000001'),
+                ),
+                if (_codeSent) ...[
+                  const SizedBox(height: 12),
+                  Text(context.t('authCode'), style: TextStyle(fontSize: 12, color: p.textDim)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _code,
+                    keyboardType: TextInputType.number,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(hintText: '123456'),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  context.t('phoneMasterNote'),
+                  style: TextStyle(fontSize: 11, height: 1.5, color: p.textDim),
+                ),
+              ] else if (!_askMaster) ...[
                 Text(context.t('authEmail'), style: TextStyle(fontSize: 12, color: p.textDim)),
                 const SizedBox(height: 6),
                 TextField(
@@ -358,7 +453,28 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
                 Text(_note!, style: TextStyle(fontSize: 11.5, height: 1.5, color: p.warn)),
               ],
               const SizedBox(height: 16),
-              if (!_askMaster) ...[
+              if (!_askMaster && _phoneMode) ...[
+                GradientButton(
+                  label: _codeSent ? context.t('authVerify') : context.t('authSendCode'),
+                  icon: Icons.sms_outlined,
+                  busy: _busy,
+                  onPressed: _busy ? null : (_codeSent ? _verifyPhoneCode : _sendPhoneCode),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                            _phoneMode = false;
+                            _codeSent = false;
+                            _note = null;
+                          }),
+                  child: Text(
+                    context.t('authBackToEmail'),
+                    style: TextStyle(fontSize: 12.5, color: p.textDim),
+                  ),
+                ),
+              ] else if (!_askMaster) ...[
                 GradientButton(
                   label: context.t('authSignIn'),
                   busy: _busy,
@@ -388,6 +504,20 @@ class _CloudAuthSheetState extends State<_CloudAuthSheet> {
                     style: TextStyle(fontSize: 12.5, color: p.textDim),
                   ),
                 ),
+                if (kPhoneSignInEnabled)
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _phoneMode = true;
+                              _codeSent = false;
+                              _note = null;
+                            }),
+                    child: Text(
+                      context.t('authPhone'),
+                      style: TextStyle(fontSize: 12.5, color: p.primary),
+                    ),
+                  ),
               ] else
                 GradientButton(
                   label: context.t('cloudRestore'),

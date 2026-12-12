@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app/config.dart';
 import '../app/l10n.dart';
 import '../app/session.dart';
 import '../app/theme.dart';
@@ -206,6 +207,15 @@ class _CreateMasterScreenState extends State<CreateMasterScreen> {
                         ),
                       ],
                     ),
+                    if (kPhoneSignInEnabled) ...[
+                      const SizedBox(height: 10),
+                      SoftButton(
+                        label: context.t('authPhone'),
+                        height: 44,
+                        onPressed: () =>
+                            showCloudAuthSheet(context, session, restore: true, startPhone: true),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
