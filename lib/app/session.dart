@@ -318,6 +318,13 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> _bootCloud() async {
+    // A recovery email comes back to the app with a one-time code (PKCE) or a
+    // recovery token in the fragment. That link is the only one the app sends,
+    // so landing with it means "set a new password for the cloud account".
+    final landing = Uri.base;
+    final recoveryLanding = landing.queryParameters.containsKey('code') ||
+        landing.queryParameters['type'] == 'recovery' ||
+        landing.fragment.contains('type=recovery');
     try {
       await cloud.init();
       cloud.authChanges.listen((state) {
@@ -326,6 +333,9 @@ class Session extends ChangeNotifier {
           notifyListeners();
         }
       });
+      if (recoveryLanding) {
+        recoveryMode = true;
+      }
       if (cloud.signedIn) {
         // Do not claim a sync on boot: the local vault is pushed right after,
         // and the state only becomes "synced" when that push lands.
