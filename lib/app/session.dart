@@ -55,8 +55,10 @@ class Session extends ChangeNotifier {
     } catch (_) {
       presence = VaultPresence.none;
     }
+    // A vault from the previous build has no master password yet, so it needs
+    // the setup screen (the migration runs when the password is created).
     migrating = presence == VaultPresence.legacy;
-    status = presence == VaultPresence.none ? VaultStatus.needsSetup : VaultStatus.locked;
+    status = presence == VaultPresence.current ? VaultStatus.locked : VaultStatus.needsSetup;
     notifyListeners();
   }
 
